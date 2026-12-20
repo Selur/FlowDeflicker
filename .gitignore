@@ -1,0 +1,19 @@
+# Local notes for Claude, not part of the repository
+docs/
+CLAUDE.md
+
+# Build output
+build/
+builddir/
+wheelhouse/
+dist/
+*.obj
+*.o
+*.dll
+*.so
+*.dylib
+*.exe
+
+# Python
+__pycache__/
+*.pyc

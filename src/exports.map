@@ -1,0 +1,8 @@
+/* Only the host entry points are exported (GCC would also export weak standard-library instances). */
+{
+  global:
+    VapourSynthPluginInit2;
+    AvisynthPluginInit3;
+  local:
+    *;
+};

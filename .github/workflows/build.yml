@@ -1,0 +1,121 @@
+name: Build
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch or tag supersedes the running build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, archs: AMD64, platform: windows-x64, vsenv: '--vsenv', cxx: clang-cl }
+          - { name: Linux x86_64, os: ubuntu-latest, archs: x86_64, platform: linux-x86_64, vsenv: '', cxx: '' }
+          - { name: macOS arm64, os: macos-latest, archs: arm64, platform: macos-arm64, vsenv: '', cxx: '' }
+    steps:
+      - uses: actions/checkout@v7
+
+      # The clang-cl of Visual Studio matches its STL (the runner's separate LLVM can be too old for it).
+      - name: Use the clang-cl of Visual Studio
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+          llvm="$vs/VC/Tools/Llvm/x64/bin"
+          "$llvm/clang-cl.exe" --version
+          cygpath -w "$llvm" >> "$GITHUB_PATH"
+
+      # Every kernel tier of the runner (SSE2/SSE4.1/AVX/AVX2 or NEON) against the C kernels on random data.
+      - name: Kernel test
+        shell: bash
+        run: |
+          python -m pip install meson ninja
+          if [ -n "${{ matrix.cxx }}" ]; then export CXX=${{ matrix.cxx }}; fi
+          meson setup kt ${{ matrix.vsenv }}
+          meson test -C kt --print-errorlogs
+
+      - name: Build wheel
+        uses: pypa/cibuildwheel@v4.3
+        env:
+          # The plugin only uses the VapourSynth/AviSynth+ C++ APIs, so one interpreter is enough;
+          # the wheel is re-tagged to py3-none below.
+          CIBW_BUILD: cp312-*
+          CIBW_SKIP: '*-musllinux*'
+          CIBW_ARCHS: ${{ matrix.archs }}
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
+          CIBW_REPAIR_WHEEL_COMMAND_MACOS: ''
+          # The runtime is linked statically (b_vscrt=mt), so delvewheel would have nothing to bundle.
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: ''
+          # Meson would otherwise pick MinGW g++ on the runner, whose DLL needs libstdc++/libgcc
+          # at load time. Build with clang-cl in the MSVC environment and link the runtime statically instead.
+          CIBW_ENVIRONMENT_WINDOWS: CXX=clang-cl
+          CIBW_CONFIG_SETTINGS_WINDOWS: setup-args=--vsenv setup-args=-Db_vscrt=mt
+          # Installs the wheel together with the VapourSynth PyPI package: formats, flicker reduction, kernel tiers,
+          # scene changes, backends (runners usually have no GPU: reported, not required), invalid arguments.
+          CIBW_TEST_REQUIRES: numpy
+          CIBW_TEST_COMMAND: python {project}/test/test_flowdeflicker.py
+
+      - name: Re-tag wheel as Python-independent
+        shell: bash
+        run: |
+          python -m pip install wheel
+          python -m wheel tags --python-tag py3 --abi-tag none --remove wheelhouse/*.whl
+          ls wheelhouse
+
+      # AviSynth+ (and manual VapourSynth installs) need the bare plugin file, not a wheel.
+      - name: Package plugin binary
+        shell: bash
+        run: |
+          version=$(sed -n "s/^  version : '\(.*\)'$/\1/p" meson.build)
+          mkdir -p plugin
+          python -c "
+          import glob, os, zipfile
+          wheel = glob.glob('wheelhouse/*.whl')[0]
+          with zipfile.ZipFile(wheel) as z:
+              for name in z.namelist():
+                  if '/plugins/' in name and name.rsplit('.', 1)[-1] in ('dll', 'so', 'dylib'):
+                      open(os.path.join('plugin', os.path.basename(name)), 'wb').write(z.read(name))
+          "
+          cp README.md LICENSE plugin/
+          ls plugin
+          (cd plugin && python -m zipfile -c "../FlowDeflicker-${version}-${{ matrix.platform }}.zip" *)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.platform }}
+          path: |
+            wheelhouse/*.whl
+            FlowDeflicker-*.zip
+
+  release:
+    name: GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-*
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/**/*.whl
+            dist/**/*.zip
+          generate_release_notes: true

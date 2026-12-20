@@ -68,7 +68,7 @@ clip = core.resize.Bicubic(clip, format=vs.YUV420P10)
 Scene changes: run a scene change detector that sets `_SceneChangePrev` / `_SceneChangeNext` before the filter, so
 that the window stops at cuts.
 
-Start with the defaults. Raise `movement` for pans and fast action. If something moving leaves a trail, lower the
+Start with the defaults. Raise `movement` for pans and fast action, or set it to -1 for clips that mix both. If something moving leaves a trail, lower the
 tolerance for it (`luma`, `chroma` or `motion`); if grain looks too strong, lower `texture`.
 
 ## Parameters
@@ -80,7 +80,7 @@ FlowDeflicker(clip, int movement, float luma, float chroma, float motion, float 
 
 | Parameter | Default | Range | Meaning |
 |---|---|---|---|
-| `movement` | 0 | 0, 1, 2 | How far the picture moves between frames: slow, moderate, fast (coarsest flow level 32, 16 or 4 pixels) |
+| `movement` | 0 | -1, 0, 1, 2 | How far the picture moves between frames: slow, moderate, fast (coarsest flow level 32, 16 or 4 pixels); -1 (auto) chooses per pair of frames: slow, or fast where the slow flow moves more than 8 pixels on average |
 | `luma` | 100 | 0-100 | Brightness tolerance: how different a neighbour's brightness may be and still be used. Lower it if moving highlights smear |
 | `chroma` | 100 | 0-100 | Colour tolerance, the same for colour. Lower it if colours bleed |
 | `motion` | 100 | 0-100 | Motion tolerance: how much uncertain motion is trusted. Lower it if fast motion leaves ghosts |

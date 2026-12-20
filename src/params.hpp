@@ -38,7 +38,7 @@ inline Settings buildSettings(const Args& a) {
     throw std::runtime_error("FlowDeflicker: backend must be \"cpu\", \"opencl\" or \"metal\".");
   }
   s.gpu = a.i("gpu", s.gpu);
-  if (s.movement < 0 || s.movement > 2) throw std::runtime_error("FlowDeflicker: movement must be 0, 1 or 2.");
+  if (s.movement < -1 || s.movement > 2) throw std::runtime_error("FlowDeflicker: movement must be -1, 0, 1 or 2.");
   auto percent = [](const char* name, double v) {
     if (!(v >= 0.0 && v <= 100.0)) throw std::runtime_error(std::string("FlowDeflicker: ") + name + " must be 0-100.");
   };

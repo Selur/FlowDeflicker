@@ -99,6 +99,8 @@ for opt in (1, 2, 3, 4, 5):
     check(d == c_digest, 'opt=%d differs from opt=0' % opt)
 
 # Parameters change the result
+auto = digest(core.flowdeflicker.FlowDeflicker(src, movement=-1))
+check(auto == digest(core.flowdeflicker.FlowDeflicker(src, movement=-1, opt=0)), 'movement=-1: opt=-1 differs from opt=0')
 check(digest(core.flowdeflicker.FlowDeflicker(src, texture=0)) != reference, 'texture=0 has no effect')
 check(digest(core.flowdeflicker.FlowDeflicker(src, luma=10, chroma=10)) != reference, 'luma/chroma have no effect')
 
@@ -122,6 +124,8 @@ for api in apis:
     try:
         d = digest(core.flowdeflicker.FlowDeflicker(src, backend=api))
         print('backend %s: %s' % (api, 'same as CPU' if d == reference else 'NOTE: differs from CPU'))
+        d = digest(core.flowdeflicker.FlowDeflicker(src, backend=api, movement=-1))
+        print('backend %s, movement=-1: %s' % (api, 'same as CPU' if d == auto else 'NOTE: differs from CPU'))
     except vs.Error as e:
         print('backend %s not available: %s' % (api, str(e).splitlines()[0]))
 
@@ -137,6 +141,7 @@ def rejects(what, **kwargs):
 rejects('YUV 4:2:0', clip=core.std.BlankClip(format=vs.YUV420P8, width=64, height=48))
 rejects('half float', clip=core.std.BlankClip(format=vs.RGBH, width=64, height=48))
 rejects('movement=3', movement=3)
+rejects('movement=-2', movement=-2)
 rejects('luma=101', luma=101)
 rejects('texture=-1', texture=-1)
 rejects('opt=6', opt=6)

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -127,9 +128,16 @@ void Filter::render(int n, FrameSource& src, Planes out) {
       }
       return std::shared_ptr<const Frame>(std::move(f));
     };
+    // made before the GPU lock is taken, each frame once across threads
+    std::map<int, std::shared_ptr<const Frame>> ready;
+    for (int t : gpu_->missing(lo, hi)) ready.emplace(t, frames_.get(t, [&] { return working(t); }));
+    const auto prepared = [&](int t) {
+      const auto it = ready.find(t);
+      return it != ready.end() ? it->second : frames_.get(t, [&] { return working(t); });
+    };
     Frame centreSource, result;
     if (f_.rgb) load(src.planes(n), centreSource);
-    gpu_->render(lo, hi, n, working, f_.rgb ? &centreSource : nullptr, result);
+    gpu_->render(lo, hi, n, prepared, f_.rgb ? &centreSource : nullptr, result);
     store(result, out);
     return;
   }
@@ -163,7 +171,7 @@ void Filter::render(int n, FrameSource& src, Planes out) {
   const KernelTable& k = *k_;
   const FlowFn flow = [&](int a, int b, const float* la, const float* lb) {
     return flows_.get(std::make_pair(lo + a, lo + b),
-                      [&] { return std::make_shared<const Flow>(denseFlow(k, la, lb, w, h, movement)); });
+                      [&] { return std::make_shared<const Flow>(pairFlow(k, la, lb, w, h, movement)); });
   };
   Frame result;
   process(k, s_, g, ptrs, n - lo, f_.rgb ? centreSource : *ptrs[size_t(n - lo)], flow, result);

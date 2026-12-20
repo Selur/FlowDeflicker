@@ -272,6 +272,26 @@ Flow denseFlow(const KernelTable& k, const float* lumaA, const float* lumaB, int
   return result;
 }
 
+double meanMotion(const float* data, int width, int height) {
+  const size_t hw = size_t(width) * size_t(height);
+  double total = 0.0;
+  for (int y = 0; y < height; y++) {
+    const float* u = data + size_t(y) * size_t(width);
+    const float* v = u + hw;
+    float row = 0.0f;
+    for (int x = 0; x < width; x++) row += std::sqrt(u[x] * u[x] + v[x] * v[x]);
+    total += double(row);
+  }
+  return hw ? 2.0 * total / double(hw) : 0.0;
+}
+
+Flow pairFlow(const KernelTable& k, const float* lumaA, const float* lumaB, int W, int H, int movement) {
+  if (movement >= 0) return denseFlow(k, lumaA, lumaB, W, H, movement);
+  Flow f = denseFlow(k, lumaA, lumaB, W, H, 0);
+  if (meanMotion(f.data.data(), f.width, f.height) > kAutoMotion) f = denseFlow(k, lumaA, lumaB, W, H, 2);
+  return f;
+}
+
 void toWorking(const Frame& in, size_t hw, Frame& out) {
   for (int p = 0; p < 3; p++) out.plane[p].resize(hw);
   const float* r = in.plane[0].data();

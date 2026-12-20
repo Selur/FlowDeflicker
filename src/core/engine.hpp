@@ -17,7 +17,7 @@ constexpr int kRadius = 5;  // frames on either side of the centre
 enum class Backend { CPU, OpenCL, Metal };
 
 struct Settings {
-  int movement = 0;       // 0 slow, 1 moderate, 2 fast: smallest pyramid level 32, 16 or 4 pixels
+  int movement = 0;       // -1 auto, 0 slow, 1 moderate, 2 fast: smallest pyramid level 32, 16 or 4 pixels
   double luma = 100.0;    // brightness tolerance, 0..100
   double chroma = 100.0;  // colour tolerance, 0..100
   double motion = 100.0;  // motion tolerance, 0..100
@@ -50,6 +50,15 @@ using FlowPtr = std::shared_ptr<const Flow>;
 using FlowFn = std::function<FlowPtr(int a, int b, const float* lumaA, const float* lumaB)>;
 
 Flow denseFlow(const KernelTable& k, const float* lumaA, const float* lumaB, int width, int height, int movement);
+
+// movement -1: a slow flow whose mean motion exceeds this many full-resolution pixels is computed again as fast.
+constexpr double kAutoMotion = 8.0;
+
+// Mean length of the flow vectors in full-resolution pixels (rows summed in float, left to right).
+double meanMotion(const float* data, int width, int height);
+
+// denseFlow with movement -1 resolved per frame pair.
+Flow pairFlow(const KernelTable& k, const float* lumaA, const float* lumaB, int width, int height, int movement);
 
 // Working planes (Y, Cb, Cr; BT.709, full range) of an R, G, B frame.
 void toWorking(const Frame& in, size_t hw, Frame& out);

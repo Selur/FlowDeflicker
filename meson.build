@@ -1,7 +1,7 @@
 project('FlowDeflicker', 'cpp',
   default_options : ['buildtype=release', 'b_ndebug=if-release', 'cpp_std=c++17'],
   meson_version : '>=0.64.0',
-  version : '1.2.0'
+  version : '1.3.0'
 )
 
 # Engine code shared by the plugin, the tests and the benchmark.
@@ -124,5 +124,8 @@ if not get_option('python_package')
 
   # Not run by meson test: single-thread timing of the phases on synthetic frames.
   executable('bench', ['test/bench.cpp'] + core, include_directories : incs, link_with : kernel_libs,
+    dependencies : gpu_deps, install : false)
+  # Not run by meson test: warp error of the flow per movement setting for each frame pair of a raw float sequence.
+  executable('flow_probe', ['test/flow_probe.cpp'] + core, include_directories : incs, link_with : kernel_libs,
     dependencies : gpu_deps, install : false)
 endif

@@ -194,9 +194,9 @@ struct Engine::Impl {
     }
   }
 
-  std::shared_ptr<DevFlow> denseFlow(const Buf& lumaA, const Buf& lumaB) {
+  std::shared_ptr<DevFlow> denseFlow(const Buf& lumaA, const Buf& lumaB, int movement) {
     const int W = g.width, H = g.height, rw = W / 2, rh = H / 2;
-    const auto sizes = pyramidSizes(rh, rw, s.movement);
+    const auto sizes = pyramidSizes(rh, rw, movement);
     std::vector<Buf> pa, pb;
     {
       Buf a = resize(lumaA, 0, W, H, rw, rh), b = resize(lumaB, 0, W, H, rw, rh);
@@ -262,7 +262,13 @@ struct Engine::Impl {
       flowOrder.push_back(key);
       return it->second;
     }
-    auto f = denseFlow(fa.p[0], fb.p[0]);
+    auto f = denseFlow(fa.p[0], fb.p[0], std::max(s.movement, 0));
+    if (s.movement < 0) {
+      // the decision runs on the host so that every backend takes the same one
+      std::vector<float> host(2 * size_t(f->w) * size_t(f->h));
+      download(f->data, host.data(), host.size());
+      if (meanMotion(host.data(), f->w, f->h) > kAutoMotion) f = denseFlow(fa.p[0], fb.p[0], 2);
+    }
     flows.emplace(key, f);
     flowOrder.push_back(key);
     while (flowOrder.size() > flowCapacity) {
@@ -345,6 +351,15 @@ Engine::~Engine() {
 }
 
 const std::string& Engine::deviceName() const { return impl_->backend->deviceName(); }
+
+std::vector<int> Engine::missing(int lo, int hi) const {
+  Impl& m = *impl_;
+  std::lock_guard<std::mutex> lock(m.mutex);
+  std::vector<int> result;
+  for (int t = lo; t <= hi; t++)
+    if (m.frames.find(t) == m.frames.end()) result.push_back(t);
+  return result;
+}
 
 void Engine::render(int lo, int hi, int n, const std::function<std::shared_ptr<const Frame>(int)>& working,
                     const Frame* source, Frame& out) {

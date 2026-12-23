@@ -22,6 +22,26 @@ Original project: https://github.com/fabiocolor/fabiocolor-deflicker
 - **Shots:** the window never crosses a scene change marked with `_SceneChangePrev` / `_SceneChangeNext`. Without
   these frame properties the whole clip is one shot.
 
+Dotted lines show which parameter or frame property controls which step:
+
+```mermaid
+flowchart TD
+    IN["Frame and up to 5 frames<br/>on either side"] --> SHOT["Stop at scene changes"]
+    SHOT --> WORK["Y/Cb/Cr, 32 bit float"]
+    WORK --> FLOW["Optical flow between<br/>neighbouring frames"]
+    FLOW --> CHAIN["Follow each pixel<br/>through the window"]
+    WORK --> MEAN["Weighted temporal mean"]
+    CHAIN --> MEAN
+    MEAN --> DIFF["Correction:<br/>mean minus frame"]
+    DIFF --> LOW["Low-pass the correction<br/>(skipped at texture=0)"]
+    LOW --> ADD["Frame plus correction"]
+
+    P1(["_SceneChangePrev<br/>_SceneChangeNext"]) -.-> SHOT
+    P2(["movement"]) -.-> FLOW
+    P3(["motion, luma, chroma"]) -.-> MEAN
+    P4(["texture"]) -.-> LOW
+```
+
 ## Formats
 
 | | AviSynth+ (3.7.3 or newer) | VapourSynth (API 4) |
